@@ -1,8 +1,9 @@
 // Exports: annotated sheets (one JPEG each + one PDF), a picks list, the Picks folder copy
 // and sharing a picked frame (tablet).
-import { SHEET_W, SHEET_H, drawSheet, getBitmap, decodeThumb } from './sheet.js';
+import { SHEET_W, SHEET_H, CELL_H, drawSheet, getBitmap, decodeThumb } from './sheet.js';
 
 const JPEG_QUALITY = 0.9;
+const JPEG_SCALE = 2;    // sheet JPEGs at 7016 × 4960, for zooming in on screen (e.g. Google Photos)
 const A4 = [297, 210];   // mm, landscape
 
 // layouts: [{ name: 'rated' | 'all', sheets: [{ sheet, trailingSkip, marks }] }].
@@ -32,10 +33,10 @@ export async function exportAll({ layouts, picks, folder, baseName, progress }) 
     const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4', compress: true });
     for (let i = 0; i < sheets.length; i++) {
       progress?.(`Exporting ${name} sheet ${i + 1} / ${sheets.length}`, done++ / total);
-      const blob = await renderSheet(sheets[i], sheets.length);
-      await save(`${baseName}-${name}-sheet-${String(i + 1).padStart(2, '0')}.jpg`, blob);
+      const { jpeg, page } = await renderSheet(sheets[i], sheets.length);
+      await save(`${baseName}-${name}-sheet-${String(i + 1).padStart(2, '0')}.jpg`, jpeg);
       if (i) pdf.addPage();
-      pdf.addImage(new Uint8Array(await blob.arrayBuffer()), 'JPEG', 0, 0, A4[0], A4[1]);
+      pdf.addImage(new Uint8Array(await page.arrayBuffer()), 'JPEG', 0, 0, A4[0], A4[1]);
     }
     await save(`${baseName}-${name}.pdf`, pdf.output('blob'));
     const n = sheets.length;
@@ -47,18 +48,28 @@ export async function exportAll({ layouts, picks, folder, baseName, progress }) 
   return lines.join('\n');
 }
 
-// Full-resolution sheet through the same drawSheet as the screen. Uses cached thumbnails
-// where they exist and decodes (then releases) the rest.
+// The sheet through the same drawSheet as the screen, at JPEG_SCALE × the sheet size, with every
+// frame decoded (then released) at that size. The PDF page is the same render scaled down to A4
+// at 300 dpi. Returns { jpeg, page }.
 async function renderSheet({ sheet, trailingSkip, marks }, sheetCount) {
   const own = new Map();
   for (const { frame } of sheet.cells) {
-    if (getBitmap(frame) || !(frame.jpg || frame.raw)) continue;
-    try { own.set(frame, await decodeThumb(frame)); } catch (e) { console.warn('decode failed', frame.name, e); }
+    if (!(frame.jpg || frame.raw)) continue;
+    try { own.set(frame, await decodeThumb(frame, CELL_H * JPEG_SCALE)); } catch (e) { console.warn('decode failed', frame.name, e); }
   }
-  const canvas = new OffscreenCanvas(SHEET_W, SHEET_H);
-  drawSheet(canvas.getContext('2d'), sheet, sheetCount, trailingSkip, f => getBitmap(f) || own.get(f) || null, marks);
+  const canvas = new OffscreenCanvas(SHEET_W * JPEG_SCALE, SHEET_H * JPEG_SCALE);
+  const ctx = canvas.getContext('2d');
+  ctx.scale(JPEG_SCALE, JPEG_SCALE);
+  drawSheet(ctx, sheet, sheetCount, trailingSkip, f => own.get(f) || getBitmap(f) || null, marks);
   for (const bm of own.values()) bm.close();
-  return canvas.convertToBlob({ type: 'image/jpeg', quality: JPEG_QUALITY });
+  const jpeg = await canvas.convertToBlob({ type: 'image/jpeg', quality: JPEG_QUALITY });
+
+  const a4 = new OffscreenCanvas(SHEET_W, SHEET_H);
+  const g = a4.getContext('2d');
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(canvas, 0, 0, SHEET_W, SHEET_H);
+  const page = await a4.convertToBlob({ type: 'image/jpeg', quality: JPEG_QUALITY });
+  return { jpeg, page };
 }
 
 // One filename per line: each pick's JPEG and RAW (or its name from the marks file).

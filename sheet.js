@@ -9,7 +9,7 @@ export const ROWS = 6;
 export const PER_SHEET = COLS * ROWS;
 
 const CELL_W = 480;          // 3:2 image box
-const CELL_H = 320;
+export const CELL_H = 320;
 const GAP_X = 60;
 const LABEL_H = 48;
 const ROW_PITCH = 384;
