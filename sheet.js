@@ -83,7 +83,7 @@ export function drawSheet(ctx, sheet, sheetCount, trailingSkip, getBitmap, marks
   sheet.cells.forEach((cell, i) => {
     const r = cellRect(i);
     drawFrame(ctx, r, getBitmap(cell.frame));
-    if (cell.frame.rating > 0) drawRated(ctx, r);
+    if (shownRating(cell.frame) > 0) drawRated(ctx, r);
     drawLabel(ctx, r, cell);
     if (cell.skippedBefore) drawSkip(ctx, r.x - GAP_X / 2, r.y, cell.skippedBefore);
   });
@@ -165,7 +165,13 @@ function drawLabel(ctx, r, cell) {
   ctx.fillText(cell.frame.time.slice(11, 19), r.x + r.w, y);
 }
 
-// Rated in camera: gold corner lines just outside the image, so frames that caught the eye
+// The rating to show: the layout's (camera or PhotoLab, as saved with the session), or a newer
+// PhotoLab rating read from the .dop since then.
+export function shownRating(frame) {
+  return Math.max(frame.rating, frame.dxoRating || 0);
+}
+
+// Rated in camera or PhotoLab: gold corner lines just outside the image, so frames that caught the eye
 // stand out in All frames too without covering any of the picture. They sit inside the pick outline.
 function drawRated(ctx, r) {
   const m = 7, L = RATED_CORNER;

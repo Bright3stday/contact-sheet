@@ -27,11 +27,13 @@ function ext(name) {
 // shoot always opens complete. The JPEGs in Picks are copies made by Export and are skipped, as is
 // a RAW in Picks whose name is also in the shoot folder (a copy from an earlier version).
 // Each file keeps its handle and where it is (inPicks), for moving.
+// DxO PhotoLab's .dop sidecars are collected too, for their ratings (read only).
 export async function filesFromFolder(dir) {
-  const files = [];
+  const files = [], dops = [];
   let picks = null;
   for await (const entry of dir.values()) {
     if (entry.kind === 'file' && isImage(entry.name)) files.push(await fileWithHandle(entry, false));
+    if (entry.kind === 'file' && ext(entry.name) === 'dop') dops.push(await entry.getFile());
     if (entry.kind === 'directory' && entry.name === 'Picks') picks = entry;
   }
   if (picks) {
@@ -40,9 +42,10 @@ export async function filesFromFolder(dir) {
       if (entry.kind === 'file' && RAW_EXT.includes(ext(entry.name)) && !here.has(entry.name.toLowerCase())) {
         files.push(await fileWithHandle(entry, true));
       }
+      if (entry.kind === 'file' && ext(entry.name) === 'dop') dops.push(await entry.getFile());
     }
   }
-  return groupFiles(files);
+  return groupFiles(files, dops);
 }
 
 async function fileWithHandle(handle, inPicks) {
@@ -50,9 +53,10 @@ async function fileWithHandle(handle, inPicks) {
   return Object.assign(file, { handle, inPicks });
 }
 
-// Files mode: the selected files.
+// Files mode: the selected files, including any .dop selected with them.
 export function filesFromInput(fileList) {
-  return groupFiles([...fileList]);
+  const files = [...fileList];
+  return groupFiles(files, files.filter(f => ext(f.name) === 'dop'));
 }
 
 function isImage(name) {
@@ -62,7 +66,8 @@ function isImage(name) {
 // A JPEG and a RAW sharing a key form one frame. Two files of the same kind are never merged:
 // the second keeps its own full name as its key and becomes a frame of its own. Names without
 // a copy suffix go first, so DSC04919.JPG keeps the key and DSC04919_1.JPG stands apart.
-function groupFiles(files) {
+// Each group also gets the PhotoLab sidecars of its files (DSC0465.ARW.dop for DSC0465.ARW).
+function groupFiles(files, dops) {
   const groups = new Map();
   const images = files.filter(f => isImage(f.name));
   const sorted = [...images.filter(f => frameKey(f.name) === baseName(f.name)),
@@ -74,6 +79,10 @@ function groupFiles(files) {
     if (!groups.has(key)) groups.set(key, { key, jpg: null, raw: null });
     groups.get(key)[slot] = f;
   }
+  const dopByName = new Map(dops.map(d => [d.name.toLowerCase(), d]));
+  for (const g of groups.values()) {
+    g.dops = [g.raw, g.jpg].filter(Boolean).map(f => dopByName.get(f.name.toLowerCase() + '.dop')).filter(Boolean);
+  }
   return [...groups.values()];
 }
 
@@ -84,7 +93,9 @@ export async function scanFrames(groups, onProgress) {
     name: (g.jpg || g.raw).name,
     jpg: g.jpg,
     raw: g.raw,
-    rating: 0,
+    dops: g.dops,
+    rating: 0,       // the higher of the camera's and PhotoLab's; decides the Rated only layout
+    dxoRating: 0,    // PhotoLab's, from the .dop
     time: '',        // "YYYY:MM:DD HH:MM:SS"
     subsec: '',
     orientation: 1,
@@ -96,6 +107,7 @@ export async function scanFrames(groups, onProgress) {
     while (next < frames.length) {
       const f = frames[next++];
       try { await readFrame(f); } catch (e) { console.warn('scan failed', f.name, e); }
+      try { await readDops(f); } catch (e) { console.warn('dop read failed', f.name, e); }
       onProgress?.(++done, frames.length);
     }
   }
@@ -103,6 +115,16 @@ export async function scanFrames(groups, onProgress) {
 
   frames.sort((a, b) => sortKey(a).localeCompare(sortKey(b)) || a.name.localeCompare(b.name));
   return frames;
+}
+
+// PhotoLab keeps its star rating in the .dop as a line `Rating = 2,`. 0 means not rated there,
+// so it never takes away a camera rating.
+async function readDops(f) {
+  for (const dop of f.dops) {
+    const m = /^\s*Rating\s*=\s*(\d+)/m.exec(await dop.text());
+    if (m) f.dxoRating = Math.max(f.dxoRating, Number(m[1]));
+  }
+  f.rating = Math.max(f.rating, f.dxoRating);
 }
 
 function sortKey(f) {

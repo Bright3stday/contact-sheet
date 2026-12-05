@@ -16,7 +16,7 @@ moves picked RAWs into a `Picks` folder only when you ask it to, and can move th
 - Opens a shoot folder, or a selection of photos (for example one shoot out of a phone's or
   tablet's camera folder), and lays it out as contact sheets, sorted by
   capture time, with frame number, filename and time under each frame.
-- Shows only in-camera rated frames, or all of them.
+- Shows only rated frames (rated in camera, or in DxO PhotoLab via its `.dop` files), or all of them.
 - Tap to pick, draw with a pen or stylus (pressure sensitive), draw boxes, erase, undo.
 - Zoom into a sheet, magnify a frame by holding the pen over it, and check focus in a loupe at 100%.
 - Exports annotated sheets as JPEGs and a PDF, and a list of picks. For an opened folder they go
