@@ -1,5 +1,5 @@
 // Sheet layout, the one sheet renderer (screen and export), and the bitmap cache.
-import { frameBlob } from './scan.js';
+import { frameBlob, isBarePreview } from './scan.js';
 
 // Sheet coordinates = A4 landscape at 300 dpi. Strokes and layout use these units.
 export const SHEET_W = 3508;
@@ -165,10 +165,10 @@ function drawLabel(ctx, r, cell) {
   ctx.fillText(cell.frame.time.slice(11, 19), r.x + r.w, y);
 }
 
-// The rating to show: the layout's (camera or PhotoLab, as saved with the session), or a newer
-// PhotoLab rating read from the .dop since then.
+// The rating to show: the layout's (camera or sidecar, as saved with the session), or a newer
+// PhotoLab (.dop) / XMP (.xmp) rating read since then.
 export function shownRating(frame) {
-  return Math.max(frame.rating, frame.dxoRating || 0);
+  return Math.max(frame.rating, frame.sidecarRating || 0);
 }
 
 // Rated in camera or PhotoLab: gold corner lines just outside the image, so frames that caught the eye
@@ -294,10 +294,19 @@ function pumpSharp() {
 // landscape bitmap.
 export async function decodeThumb(frame, height = CELL_H) {
   const bm = await createImageBitmap(frameBlob(frame, 'sheet'), { resizeHeight: height, resizeQuality: 'high' });
-  return orient(bm, frame.orientation);
+  return orient(bm, frame.orientation, isBarePreview(frame, 'sheet'));
 }
 
-export function orient(bm, orientation) {
+export function orient(bm, orientation, rotate180 = false) {
+  if (orientation === 3 && rotate180) {
+    const c = new OffscreenCanvas(bm.width, bm.height);
+    const g = c.getContext('2d');
+    g.translate(c.width / 2, c.height / 2);
+    g.rotate(Math.PI);
+    g.drawImage(bm, -bm.width / 2, -bm.height / 2);
+    bm.close();
+    return c.transferToImageBitmap();
+  }
   const quarter = orientation === 6 ? 1 : orientation === 8 ? -1 : 0;
   if (!quarter || bm.height >= bm.width) return bm;
   const c = new OffscreenCanvas(bm.height, bm.width);

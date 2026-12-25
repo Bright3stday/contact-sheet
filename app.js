@@ -1,17 +1,19 @@
-﻿// App state and UI wiring.
+// App state and UI wiring.
 import { filesFromFolder, filesFromInput, scanFrames } from './scan.js';
 import { SHEET_W, SHEET_H, PER_SHEET, buildSheets, cellAt, cellRect, drawSheet, getBitmap, keepBitmaps, keepSharp } from './sheet.js';
-import { openLoupe } from './loupe.js';
+import { openLoupe, isLoupeOpen, handleLoupeKey } from './loupe.js';
 import { showLens, hideLens, lensBitmap } from './magnifier.js';
-import { marks, initMarks, sheetItems, applySession, resetMarks, findSavedSession, saveSession } from './marks.js';
+import { marks, initMarks, sheetItems, applySession, resetMarks, findSavedSession, saveSession, togglePick, undo, setTool } from './marks.js';
 import { exportAll, moveRaws } from './export.js';
 
 const folderMode = 'showDirectoryPicker' in window;
+const PREFIX = { all: 'a', rated: 'r', picks: 'p' };
+const FILTER_LABEL = { all: 'All frames', rated: 'Rated only', picks: 'Picks only' };
 
 const state = {
   scanned: [],      // frames found in the opened folder/files, sorted
   frames: [],       // the session's frames: scanned, or the list from a restored/imported session
-  ratedOnly: false,
+  filter: 'all',    // 'all' | 'rated' | 'picks'
   sheets: [],
   trailingSkip: 0,  // hidden frames after the last visible one
   current: 0,
@@ -21,6 +23,19 @@ const state = {
 const $ = id => document.getElementById(id);
 const canvas = $('sheet');
 const ctx = canvas.getContext('2d');
+
+function availableFilters() {
+  const modes = ['all'];
+  if (state.frames.some(f => f.rating >= 1)) modes.push('rated');
+  if (marks.picks.size > 0) modes.push('picks');
+  if (state.frames.length && !modes.includes(state.filter)) modes.push(state.filter);
+  return modes;
+}
+
+function updateFilterButton() {
+  $('filter').textContent = FILTER_LABEL[state.filter];
+  $('filter').disabled = !state.frames.length || availableFilters().length <= 1;
+}
 
 // Open folder: a shoot folder (SD card, HDD). Open photos: a selection, e.g. one shoot out of
 // DCIM, where a Picks folder would only duplicate files; its exports go to Downloads.
@@ -43,30 +58,36 @@ $('files').addEventListener('change', e => {
 });
 
 $('filter').addEventListener('click', () => {
+  const modes = availableFilters();
+  if (modes.length <= 1) return;
   const first = state.sheets[state.current]?.cells[0]?.number || 1;
-  state.ratedOnly = !state.ratedOnly;
+  state.filter = modes[(modes.indexOf(state.filter) + 1) % modes.length];
   rebuild();
   // stay near the same place in the sequence
   const i = state.sheets.findIndex(s => s.cells[s.cells.length - 1].number >= first);
-  show(i < 0 ? state.sheets.length - 1 : i);
+  show(i < 0 ? Math.max(0, state.sheets.length - 1) : i);
   saveSession();
 });
 
 $('prev').addEventListener('click', () => show(state.current - 1));
 $('next').addEventListener('click', () => show(state.current + 1));
 
-// Exports the layout in view (Rated only or All frames), and the other one too when it has
-// drawings. An empty layout (e.g. rated-only for an X-T2 card) is never exported.
+// Exports the layout in view, and any other layout that has drawings.
+// An empty layout (e.g. rated-only for an X-T2 or 5D card) is never exported.
 $('export').addEventListener('click', async () => {
   if (!state.sheets.length) return;
   const button = $('export');
   button.disabled = true;
   try {
-    const layouts = [state.ratedOnly, !state.ratedOnly].map(ratedOnly => {
-      const prefix = ratedOnly ? 'r' : 'a';
-      const { sheets, trailingSkip } = layout(ratedOnly);
+    const order = [state.filter, ...['rated', 'all', 'picks'].filter(m => m !== state.filter)];
+    const layouts = order.map(mode => {
+      const prefix = PREFIX[mode];
+      const useCurrentPicks = mode === 'picks' && state.filter === 'picks' && state.sheets.some((_, i) => sheetItems('p' + i).length);
+      const { sheets, trailingSkip } = useCurrentPicks
+        ? { sheets: state.sheets, trailingSkip: state.trailingSkip }
+        : layout(mode);
       return {
-        name: ratedOnly ? 'rated' : 'all',
+        name: mode,
         sheets: sheets.map((sheet, i) => ({
           sheet,
           trailingSkip: i === sheets.length - 1 ? trailingSkip : 0,
@@ -74,6 +95,7 @@ $('export').addEventListener('click', async () => {
         })),
       };
     }).filter((l, i) => l.sheets.length && (i === 0 || l.sheets.some(s => s.marks.items.length)));
+    if (!layouts.length) { alert('No frames to export in this view.'); return; }
     const summary = await exportAll({
       layouts,
       picks: state.frames.filter(f => marks.picks.has(f.key)),
@@ -106,18 +128,24 @@ initMarks({
   canvas,
   current: () => {
     const sheet = state.sheets[state.current];
-    return sheet && { key: (state.ratedOnly ? 'r' : 'a') + state.current, cells: sheet.cells };
+    return sheet && { key: PREFIX[state.filter] + state.current, cells: sheet.cells };
   },
   render: scheduleRender,
   openLoupe: i => {
     // double-tap / double-click on a frame
     const sequence = state.sheets.flatMap(s => s.cells);
-    openLoupe(sequence, state.current * PER_SHEET + i, frame => {
-      // back to the sheet holding the frame the loupe ended on
-      show(Math.floor(sequence.findIndex(c => c.frame === frame) / PER_SHEET));
-    });
+    openLoupe(
+      sequence,
+      state.current * PER_SHEET + i,
+      frame => {
+        // back to the sheet holding the frame the loupe ended on
+        const idx = sequence.findIndex(c => c.frame === frame);
+        if (idx >= 0) show(Math.floor(idx / PER_SHEET));
+      },
+      (frame, seqIdx) => togglePick(frame, PREFIX[state.filter] + Math.floor(seqIdx / PER_SHEET)),
+    );
   },
-  session: () => ({ ratedOnly: state.ratedOnly, frames: state.frames }),
+  session: () => ({ filter: state.filter, frames: state.frames }),
   toSheet,
   sheetPerCss: () => canvas.width / canvas.getBoundingClientRect().width / viewScale(),
   zoom: () => view.zoom,
@@ -143,7 +171,7 @@ async function load(groups) {
   }
   resetMarks();
   state.frames = state.scanned;
-  state.ratedOnly = state.frames.some(f => f.rating >= 1);
+  state.filter = state.frames.some(f => f.rating >= 1) ? 'rated' : 'all';
   rebuild();
   show(0);
 }
@@ -152,22 +180,29 @@ async function load(groups) {
 function useSession(session) {
   const { frames, missing } = applySession(session, state.scanned);
   state.frames = frames;
-  state.ratedOnly = session.ratedOnly;
+  const savedFilter = session.filter || (session.ratedOnly ? 'rated' : 'all');
+  state.filter = (savedFilter === 'rated' && !frames.some(f => f.rating >= 1)) ||
+                 (savedFilter === 'picks' && !marks.picks.size)
+    ? 'all'
+    : savedFilter;
   rebuild();
   show(0);
   return missing;
 }
 
 function rebuild() {
-  Object.assign(state, layout(state.ratedOnly));
+  Object.assign(state, layout(state.filter));
 }
 
 // The sheets for one filter choice: { sheets, trailingSkip }.
-function layout(ratedOnly) {
+function layout(filter) {
   const visible = [];
   let skipped = 0;
   state.frames.forEach((frame, i) => {
-    if (ratedOnly && frame.rating < 1) { skipped++; return; }
+    if ((filter === 'rated' && frame.rating < 1) || (filter === 'picks' && !marks.picks.has(frame.key))) {
+      skipped++;
+      return;
+    }
     visible.push({ frame, number: i + 1, skippedBefore: skipped });
     skipped = 0;
   });
@@ -196,14 +231,14 @@ function updateBar() {
   $('page').textContent = n ? `${state.current + 1} / ${n}` : '–';
   $('prev').disabled = state.current <= 0;
   $('next').disabled = state.current >= n - 1;
-  $('filter').disabled = !state.frames.length;
-  $('filter').textContent = state.ratedOnly ? 'Rated only' : 'All frames';
+  updateFilterButton();
   updateStatus();
 }
 
 function updateStatus() {
   if (!state.frames.length) return;
   const rated = state.frames.filter(f => f.rating >= 1).length;
+  updateFilterButton();
   status(`${state.frames.length} frames · ${rated} rated · ${marks.picks.size} picks`);
 }
 
@@ -233,7 +268,7 @@ function render() {
 function paintSheet(ctx, bitmaps) {
   const sheet = state.sheets[state.current];
   const last = state.current === state.sheets.length - 1;
-  const key = (state.ratedOnly ? 'r' : 'a') + state.current;
+  const key = PREFIX[state.filter] + state.current;
   drawSheet(ctx, sheet, state.sheets.length, last ? state.trailingSkip : 0, bitmaps,
     { picks: marks.picks, items: sheetItems(key) });
 }
@@ -484,6 +519,58 @@ try {
     localStorage.setItem('helpSeen', '1');
   }
 } catch {}
+
+// ---- Keyboard shortcuts (PC) ----
+
+document.addEventListener('keydown', e => {
+  if ($('help').open || $('move').open) return;
+  if (e.target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
+  if (isLoupeOpen()) { handleLoupeKey(e); return; }
+  if (e.altKey) return;
+  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z') {
+    e.preventDefault();
+    undo();
+    return;
+  }
+  if (e.ctrlKey || e.metaKey) return;
+  switch (e.key) {
+    case 'ArrowLeft':
+    case 'PageUp':
+      e.preventDefault();
+      show(state.current - 1);
+      break;
+    case 'ArrowRight':
+    case 'PageDown':
+      e.preventDefault();
+      show(state.current + 1);
+      break;
+    case '0':
+      e.preventDefault();
+      view.zoom = 1;
+      viewChanged();
+      break;
+    case '1':
+    case 's':
+    case 'S':
+      setTool('select');
+      break;
+    case '2':
+    case 'p':
+    case 'P':
+      setTool('pen');
+      break;
+    case '3':
+    case 'b':
+    case 'B':
+      setTool('box');
+      break;
+    case '4':
+    case 'e':
+    case 'E':
+      setTool('eraser');
+      break;
+  }
+});
 
 status(folderMode ? 'Open a shoot folder or photos' : 'Open photos');
 

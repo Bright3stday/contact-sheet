@@ -52,9 +52,13 @@
       <button id="loupe-close">Close</button>
       <span class="spacer"></span>
       <button id="loupe-prev">&lsaquo;</button>
-      <span id="loupe-label"></span>
+      <div class="loupe-title">
+        <span id="loupe-label"></span>
+        <span id="loupe-exif" hidden></span>
+      </div>
       <button id="loupe-next">&rsaquo;</button>
       <span class="spacer"></span>
+      <button id="loupe-pick" aria-pressed="false">Pick</button>
       <button id="loupe-share" hidden>Share JPEG</button>
       <button id="loupe-share-raw" hidden>Share RAW</button>
       <button id="loupe-zoom">100%</button>
@@ -72,17 +76,18 @@
         nothing is uploaded, and after the first visit the app works offline.</p>
 
       <h2>Open</h2>
-      <p><b>Open folder</b> for a folder that holds one shoot, such as on an SD card or a hard drive.
+      <p><b>Open folder</b> for a folder that holds one shoot, such as on an SD or CF card or a hard drive.
         <b>Open photos</b> to select just one shoot's files from a folder that holds more, such as the
         tablet's camera folder: in the Android file picker, long-press the first file, then tap the others.
-        JPEGs, Sony ARW and Fujifilm RAF are read. A RAW and a JPEG with the same name are one frame.
+        JPEGs, Sony ARW, Fujifilm RAF and Canon CR2 are read. A RAW and a JPEG with the same name are one frame.
         Frames are sorted by capture time. Use Chrome or Edge.</p>
 
-      <h2>Rated only / All</h2>
-      <p>Shows only rated frames, or every frame. Ratings come from the camera and, after <b>Open folder</b>,
-        from DxO PhotoLab (its .dop files, read only). It starts on rated frames when there are any.
-        Rated frames have gold corner marks. In Rated only, a number such as <b>+4</b> between frames counts
-        the unrated frames hidden there.</p>
+      <h2>Filter: All / Rated / Picks</h2>
+      <p>Cycles through <b>All frames</b>, <b>Rated only</b> (when any frame is rated), and <b>Picks only</b>
+        (when any frame is picked). Ratings come from the camera and from DxO PhotoLab (<code>.dop</code>)
+        and XMP (<code>.xmp</code>) sidecars (read only). It starts on rated frames when there are any.
+        Rated frames have gold corner marks. When frames are hidden, a number such as <b>+4</b> between frames
+        counts them.</p>
 
       <h2>Pick and mark</h2>
       <ul>
@@ -97,15 +102,19 @@
         <li>Marks save by themselves. Opening the same photos again brings them back.</li>
       </ul>
 
-      <h2>Zoom and magnify</h2>
+      <h2>Zoom, loupe and shortcuts</h2>
       <ul>
         <li><b>Pinch</b> with two fingers or turn the mouse wheel to zoom the sheet; drag to move around.
           <b>Fit</b> shows the whole sheet again.</li>
         <li><b>Magnifier</b>: hold a hovering pen still over a frame for a moment and a lens appears
           just above the tip, magnifying what is under it. It follows the pen until you touch down or
           lift the pen away. The button turns it off.</li>
-        <li>In the loupe: double-tap or <b>100%</b> to check focus, drag to pan, ‹ › for the next frame.
-          RAW-only frames show the preview stored in the RAW, which on some cameras is only 1616 px wide.</li>
+        <li>In the loupe: double-tap, wheel zoom, or <b>100%</b> to check focus, drag to pan, swipe or ‹ › for the next frame,
+          <b>Pick</b> to toggle a pick, and exposure/camera EXIF appears under the filename.
+          RAW-only frames show the preview stored in the RAW (on some cameras only 1616 px wide).</li>
+        <li>PC shortcuts: on the sheet, <b>←</b>/<b>→</b> change sheets, <b>Ctrl+Z</b> undoes, <b>0</b> fits,
+          and <b>1</b>–<b>4</b> (or <b>S</b>/<b>P</b>/<b>B</b>/<b>E</b>) pick tools. In the loupe,
+          <b>←</b>/<b>→</b> step frames, <b>P</b> picks, <b>Space</b>/<b>Z</b> toggles 100%, and <b>Esc</b> closes.</li>
         <li><b>▴</b> hides most buttons for a bigger sheet.</li>
       </ul>
 

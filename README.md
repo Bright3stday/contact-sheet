@@ -16,9 +16,9 @@ moves picked RAWs into a `Picks` folder only when you ask it to, and can move th
 - Opens a shoot folder, or a selection of photos (for example one shoot out of a phone's or
   tablet's camera folder), and lays it out as contact sheets, sorted by
   capture time, with frame number, filename and time under each frame.
-- Shows only rated frames (rated in camera, or in DxO PhotoLab via its `.dop` files), or all of them.
+- Shows rated frames (rated in camera, or via DxO PhotoLab `.dop` / `.xmp` sidecars), picks only, or all frames.
 - Tap to pick, draw with a pen or stylus (pressure sensitive), draw boxes, erase, undo.
-- Zoom into a sheet, magnify a frame by holding the pen over it, and check focus in a loupe at 100%.
+- Zoom into a sheet, magnify a frame by holding the pen over it, and check focus in a loupe at 100% with EXIF readout, pick toggle, swipe/wheel navigation, and desktop keyboard shortcuts.
 - Exports annotated sheets as JPEGs and a PDF, and a list of picks. For an opened folder they go
   into a `Picks` folder with a copy of the picked JPEGs; for selected photos, into Downloads.
   Each export is dated, so earlier ones are kept.
@@ -29,8 +29,8 @@ Tap **?** in the app for the full guide.
 ## Requirements
 
 - Chrome or Edge, on a PC or an Android tablet. Opening whole folders needs a recent version.
-- Photos: JPEG, Sony ARW and Fujifilm RAF. Tested with a Sony a7V, Sony RX100 VII and
-  Fujifilm X-T2. RAWs are not developed: the app shows the JPEG preview stored inside the RAW,
+- Photos: JPEG, Sony ARW, Fujifilm RAF and Canon CR2. Tested with a Sony a7V, Sony RX100 VII,
+  Fujifilm X-T2 and Canon EOS 5D. RAWs are not developed: the app shows the JPEG preview stored inside the RAW,
   which on some cameras is only 1616 px wide. Other RAW formats are not read.
 - A stylus is best for drawing. Fingers pick, zoom and pan; a mouse works too.
 

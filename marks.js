@@ -13,16 +13,13 @@ let app;                 // hooks from app.js
 const $ = id => document.getElementById(id);
 
 // hooks: canvas, current() -> { key, cells }, render(), openLoupe(cellIndex),
-//        session() -> { ratedOnly, frames }, importSession(session),
+//        session() -> { filter, frames }, importSession(session),
 //        toSheet(clientX, clientY) -> [x, y], sheetPerCss() -> sheet units per CSS px,
 //        zoomAt(factor, clientX, clientY), panBy(dxCss, dyCss), zoom() -> 1..4
 export function initMarks(hooks) {
   app = hooks;
   for (const b of document.querySelectorAll('.tool')) {
-    b.addEventListener('click', () => {
-      tool = b.dataset.tool;
-      for (const o of document.querySelectorAll('.tool')) o.setAttribute('aria-pressed', o === b);
-    });
+    b.addEventListener('click', () => setTool(b.dataset.tool));
   }
   $('undo').addEventListener('click', undo);
   $('clear').addEventListener('click', clearSheet);
@@ -40,6 +37,13 @@ export function initMarks(hooks) {
   attachInput(app.canvas);
 }
 
+export function setTool(name) {
+  const target = document.querySelector(`.tool[data-tool="${name}"]`);
+  if (!target) return;
+  tool = name;
+  for (const o of document.querySelectorAll('.tool')) o.setAttribute('aria-pressed', o === target);
+}
+
 export function sheetItems(key) {
   return marks.items[key] || (marks.items[key] = []);
 }
@@ -49,13 +53,13 @@ function changed() {
   saveSession();
 }
 
-function pushUndo(fn) {
-  const key = app.current().key;
+function pushUndo(fn, key = app.current()?.key) {
+  if (!key) return;
   (undoStacks[key] || (undoStacks[key] = [])).push(fn);
 }
 
 // Undo works per sheet: it only takes back what was done on the sheet in view.
-function undo() {
+export function undo() {
   const cur = app.current();
   const fn = cur && undoStacks[cur.key]?.pop();
   if (fn) { fn(); changed(); }
@@ -72,10 +76,10 @@ function clearSheet() {
   changed();
 }
 
-function togglePick(frame) {
+export function togglePick(frame, sheetKey = app.current()?.key) {
   const flip = () => marks.picks.has(frame.key) ? marks.picks.delete(frame.key) : marks.picks.add(frame.key);
   flip();
-  pushUndo(flip);
+  pushUndo(flip, sheetKey);
   changed();
 }
 
@@ -321,12 +325,13 @@ function normalizeBox(b) {
 // ---- Session: autosave and the marks file ----
 
 function buildSession() {
-  const { ratedOnly, frames } = app.session();
+  const { filter, frames } = app.session();
   const items = {};
   for (const [k, list] of Object.entries(marks.items)) if (list.length) items[k] = list;
   return {
     version: 1,
-    ratedOnly,
+    ratedOnly: filter === 'rated',
+    filter,
     frames: frames.map(f => ({ name: f.name, key: f.key, rating: f.rating, time: f.time, subsec: f.subsec })),
     picks: [...marks.picks],
     items,
@@ -342,7 +347,7 @@ export function applySession(session, scanned) {
     const f = byKey.get(s.key);
     if (!f) {
       missing.push(s.name);
-      return { ...s, jpg: null, raw: null, orientation: 1, previews: null };
+      return { ...s, jpg: null, raw: null, orientation: 1, barePreview: false, exif: null, sidecarRating: 0, previews: null };
     }
     f.rating = s.rating;   // the session's ratings decide the rated-only layout
     return f;

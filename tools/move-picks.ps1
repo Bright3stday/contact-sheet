@@ -4,7 +4,7 @@
 
 .DESCRIPTION
   Reads the newest *-picks.txt in <Folder>\Picks (or the list given with -List) and moves each listed
-  RAW (ARW, RAF) from the shoot folder into Picks, together with its sidecars: DxO's .dop and any
+  RAW (ARW, RAF, CR2) from the shoot folder into Picks, together with its sidecars: DxO's .dop and any
   .xmp. Picked JPEGs are left alone, since the export already copied them into Picks.
 
   Without -Apply it only shows what it would do. It never overwrites: a file whose name is already
@@ -33,7 +33,7 @@ if (-not $List) {
 }
 Write-Host "Picks list: $List"
 
-$raws = Get-Content -LiteralPath $List | ForEach-Object { $_.Trim() } | Where-Object { $_ -match '\.(arw|raf)$' }
+$raws = Get-Content -LiteralPath $List | ForEach-Object { $_.Trim() } | Where-Object { $_ -match '\.(arw|raf|cr2)$' }
 if (-not $raws) { Write-Host 'No RAWs in the list.'; exit }
 
 $from, $to = if ($Undo) { $picks, $Folder } else { $Folder, $picks }
